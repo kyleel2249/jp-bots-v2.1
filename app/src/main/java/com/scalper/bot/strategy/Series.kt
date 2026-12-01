@@ -13,6 +13,12 @@ class Series(
 ) {
     val size: Int get() = c.size
 
+    /** Copy of bars [from, to). Used to hand design-phase agents a view that structurally excludes sealed data. */
+    fun slice(from: Int, to: Int): Series = Series(
+        t.copyOfRange(from, to), o.copyOfRange(from, to), h.copyOfRange(from, to),
+        l.copyOfRange(from, to), c.copyOfRange(from, to), v.copyOfRange(from, to)
+    )
+
     companion object {
         fun from(k: List<Kline>): Series = Series(
             LongArray(k.size) { k[it].t },

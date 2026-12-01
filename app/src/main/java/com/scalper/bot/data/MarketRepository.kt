@@ -29,4 +29,16 @@ object MarketRepository {
             emptyList()
         }
     }
+
+    /** All perps on a venue (used for market breadth). Empty when unavailable. */
+    suspend fun tickers(broker: String): List<Ticker> {
+        if (!BackendConfig.isConfigured) return emptyList()
+        val ex = exchangeParam(broker) ?: return emptyList()
+        return try {
+            val r = ApiClient.get("/api/market/tickers?exchange=$ex")
+            if (r.code != 200) emptyList() else MarketParsers.parseTickers(r.body)
+        } catch (e: Exception) {
+            emptyList()
+        }
+    }
 }

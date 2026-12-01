@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.sp
 import com.scalper.bot.AppGraph
 import com.scalper.bot.agents.AgentCycleRunner
 import com.scalper.bot.agents.CycleDecision
+import com.scalper.bot.agents.CycleReport
 import com.scalper.bot.data.ExecutionRepository
 import com.scalper.bot.data.MarketRepository
 import com.scalper.bot.engine.*
@@ -73,6 +74,7 @@ fun TradeScreen(
     }
 
     var activeStrategyId by remember { mutableStateOf<String?>(null) }
+    var activeCycle by remember { mutableStateOf<CycleReport?>(null) }
     var activeTpSl by remember { mutableStateOf<Pair<Double, Double>?>(null) }
 
     val candidates = remember {
@@ -110,6 +112,7 @@ fun TradeScreen(
                             strategySide = cycle.side
                             activeTpSl = cycle.intent?.let { it.tpPercent to it.slPercent }
                             activeStrategyId = cycle.chosen?.spec?.id
+                            activeCycle = cycle
                         } else {
                             proceed = false
                         }
@@ -157,6 +160,7 @@ fun TradeScreen(
                         logs.add(0, "[RISK BLOCKED] " + verdict.reasons.joinToString(" "))
                         activeStrategyId = null
                         activeTpSl = null
+                        activeCycle = null
                         isAutoRunning = false
                     } else {
                         val exec = ExecutionRepository.placeOrder(intent)
@@ -164,6 +168,7 @@ fun TradeScreen(
                             logs.add(0, "[ORDER REJECTED] ${exec.message}")
                             activeStrategyId = null
                             activeTpSl = null
+                            activeCycle = null
                         } else {
                             logs.add(0, "[ORDER ${exec.mode.uppercase()}] ${exec.message}")
                         val opened = AutonomousTradeEngine.openScalpPosition(tradeState, picked, side)
@@ -200,7 +205,9 @@ fun TradeScreen(
                         "[CLOSED • $reason] ${pos.symbol} ${pos.side} | PnL: ${String.format("%+.4f", pnlUsd)} USDT"
                     )
                     AppGraph.riskGuard.recordRealized(pnlUsd)
-                    activeStrategyId?.let { AppGraph.strategyBook.recordOutcome(it, deltaPct) }
+                    val rep = AppGraph.hub.onTradeClosed(pos.symbol, pos.broker, pos.side, pos.entryPrice, nextPrice, deltaPct, pnlUsd, reason, activeCycle, activeStrategyId)
+                    logs.add(0, "[REPORT] " + rep.notes.joinToString(" "))
+                    activeCycle = null
                     activeStrategyId = null
                     activeTpSl = null
                     activePosition = null
@@ -669,7 +676,16 @@ fun TradeScreen(
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.clickable {
-                            logs.add(0, "[MANUAL CLOSE] Closed ${activePosition!!.symbol}")
+                            val p = activePosition!!
+                            val dir = if (p.side == "SHORT") -1.0 else 1.0
+                            val pct = if (p.entryPrice > 0.0) dir * (p.currentPrice / p.entryPrice - 1.0) * 100.0 else 0.0
+                            logs.add(0, "[MANUAL CLOSE] Closed ${p.symbol}")
+                            val rep = AppGraph.hub.onTradeClosed(p.symbol, p.broker, p.side, p.entryPrice, p.currentPrice, pct, p.unrealizedPnlUsd, "MANUAL", activeCycle, activeStrategyId)
+                            logs.add(0, "[REPORT] " + rep.notes.joinToString(" "))
+                            AppGraph.riskGuard.recordRealized(p.unrealizedPnlUsd)
+                            activeStrategyId = null
+                            activeTpSl = null
+                            activeCycle = null
                             activePosition = null
                         }
                     )

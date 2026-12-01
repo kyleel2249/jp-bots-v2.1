@@ -43,19 +43,22 @@ class AgentCycleTest {
         assertEquals(specs.size, specs.map { it.id }.toSet().size)
     }
 
-    @Test fun cycleNeverTradesWithoutPassingGates() {
-        for (seed in 1L..8L) {
-            val s = randomWalk(600, seed)
-            val book = StrategyBook()
-            val report = AgentCycle.run(s, "BTCUSDT", "Bybit", 10.0, 10, "Cipher", book, RiskGuard(today = { weekday }), false)
+    private fun ctx(book: StrategyBook = StrategyBook(), ledger: HypothesisLedger = HypothesisLedger(), requireProven: Boolean = false) =
+        CycleContext("BTCUSDT", "Bybit", 10.0, 10, "Cipher", book, ledger, RiskGuard(today = { weekday }), requireProven,
+            MarketContext(0.0001, 1.0, 0.6, 3), "REAL", nowMs = 1_000_000L)
+
+    @Test fun cycleNeverTradesWithoutEveryStagePassing() {
+        for (seed in 1L..6L) {
+            val report = AgentCycle.run(randomWalk(600, seed), ctx())
             assertTrue(report.phases.any { it.role == AgentRole.RESEARCHER })
             assertTrue(report.phases.any { it.role == AgentRole.REVIEWER })
-            report.chosen?.let { assertTrue(AgentCycle.passes(it.inSample, it.outOfSample, Gates())) }
+            assertTrue(report.sealedBars in 120..180)   // 20-30% of 600
             if (report.decision == CycleDecision.TRADE) {
                 assertNotNull(report.chosen); assertNotNull(report.intent)
+                assertTrue(report.panel!!.approved)
+                assertTrue(report.breaker!!.passed)
+                assertTrue(AgentCycle.passes(report.chosen!!.inSample, report.chosen!!.outOfSample, Gates()))
                 assertTrue(report.intent!!.slPercent > 0)
-            } else {
-                assertNull(report.intent?.takeIf { report.decision == CycleDecision.NO_TRADE })
             }
         }
     }

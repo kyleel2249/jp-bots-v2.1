@@ -69,4 +69,14 @@ class StrategyBook(
     }
 
     fun snapshot(): List<BookEntry> = entries.values.toList()
+
+    /** Saved strategies worth re-testing on fresh data: everything not demoted. They still must pass every gate again. */
+    fun reusable(): List<BookEntry> = entries.values.filter { it.status != StrategyStatus.DEMOTED }
+
+    @Synchronized
+    fun restore(spec: StrategySpec, status: StrategyStatus, backtestMaxDd: Double, outcomes: List<Double>) {
+        val e = BookEntry(spec, status, backtestMaxDd)
+        e.outcomes.addAll(outcomes)
+        entries[spec.id] = e
+    }
 }

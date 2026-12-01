@@ -13,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.scalper.bot.ui.screens.AgentsScreen
 import com.scalper.bot.ui.screens.AssetsScreen
 import com.scalper.bot.ui.screens.HomeScreen
 import com.scalper.bot.ui.screens.MarketScreen
@@ -36,7 +37,7 @@ fun MainAppScaffold() {
     var selectedTab by remember { mutableIntStateOf(0) }
     var activeBotSymbol by remember { mutableStateOf("BTCUSDT") }
     var activeBotBroker by remember { mutableStateOf("Bybit") }
-    val tabs = listOf("Home", "Market", "Trade", "Assets")
+    val tabs = listOf("Home", "Market", "Trade", "Agents", "Assets")
 
     Scaffold(
         containerColor = BgBlack,
@@ -47,6 +48,7 @@ fun MainAppScaffold() {
                         0 -> Icons.Default.Home
                         1 -> Icons.Default.ShowChart
                         2 -> Icons.Default.Bolt
+                        3 -> Icons.Default.Psychology
                         else -> Icons.Default.AccountBalanceWallet
                     }
                     NavigationBarItem(
@@ -68,7 +70,7 @@ fun MainAppScaffold() {
     ) { innerPadding ->
         Box(modifier = Modifier.padding(innerPadding).fillMaxSize().background(BgBlack)) {
             when (selectedTab) {
-                0 -> HomeScreen(onConnectClick = { selectedTab = 3 })
+                0 -> HomeScreen(onConnectClick = { selectedTab = 4 })
                 1 -> MarketScreen(
                     onDeployToBot = { symbol, broker, _ ->
                         activeBotSymbol = symbol
@@ -80,7 +82,8 @@ fun MainAppScaffold() {
                     initialSymbol = activeBotSymbol,
                     initialBroker = activeBotBroker
                 )
-                3 -> AssetsScreen(onOpenTradeTab = { selectedTab = 2 })
+                3 -> AgentsScreen()
+                4 -> AssetsScreen(onOpenTradeTab = { selectedTab = 2 })
             }
         }
     }
