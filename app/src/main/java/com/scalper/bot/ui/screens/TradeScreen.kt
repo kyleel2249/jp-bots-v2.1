@@ -336,7 +336,7 @@ fun TradeScreen(
                         OutlinedTextField(
                             value = capitalInput,
                             onValueChange = { raw ->
-                                if (raw.isEmpty() || raw.matches(Regex("^\d*\.?\d{0,2}$"))) {
+                                if (raw.isEmpty() || raw.matches(Regex("^\\d*\\.?\\d{0,2}$"))) {
                                     capitalInput = raw
                                 }
                             },
