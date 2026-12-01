@@ -19,6 +19,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.scalper.bot.AppGraph
+import com.scalper.bot.agents.AgentCycleRunner
+import com.scalper.bot.agents.CycleDecision
 import com.scalper.bot.data.ExecutionRepository
 import com.scalper.bot.data.MarketRepository
 import com.scalper.bot.engine.*
@@ -70,6 +72,9 @@ fun TradeScreen(
         )
     }
 
+    var activeStrategyId by remember { mutableStateOf<String?>(null) }
+    var activeTpSl by remember { mutableStateOf<Pair<Double, Double>?>(null) }
+
     val candidates = remember {
         listOf(
             TradableCandidate("BTCUSDT", "Bybit", "Perp", 94357.0, true, true, TradeSignalType.ALPHA_BUY, 89, "-0.012% / 4h"),
@@ -93,7 +98,24 @@ fun TradeScreen(
             if (activePosition == null) {
                 val picked = AutonomousTradeEngine.scanAndPickRandomPair(candidates)
                 if (picked != null) {
-                    val side = if (picked.signal in setOf(
+                    // Agent cycle: research -> code -> test -> trade -> review. Runs on every pick.
+                    val cycle = AgentCycleRunner.run(picked.symbol, picked.broker, selectedCapital, leverage, selectedBot.botName)
+                    var strategySide: String? = null
+                    var proceed = true
+                    if (cycle == null) {
+                        logs.add(0, "[AGENTS] No real candles for ${picked.symbol} (simulation or MT5): strategy gate bypassed, simulation only.")
+                    } else {
+                        cycle.phases.asReversed().forEach { logs.add(0, "[${it.role.label.uppercase()}] ${it.text}") }
+                        if (cycle.decision == CycleDecision.TRADE) {
+                            strategySide = cycle.side
+                            activeTpSl = cycle.intent?.let { it.tpPercent to it.slPercent }
+                            activeStrategyId = cycle.chosen?.spec?.id
+                        } else {
+                            proceed = false
+                        }
+                    }
+                    if (proceed) {
+                    val side = strategySide ?: if (picked.signal in setOf(
                             TradeSignalType.BUY,
                             TradeSignalType.ALPHA_BUY,
                             TradeSignalType.LIQ_SWEEP_LONG
@@ -127,17 +149,21 @@ fun TradeScreen(
                         side = side,
                         capitalUsd = selectedCapital,
                         leverage = leverage,
-                        tpPercent = tpPct.toDoubleOrNull() ?: 0.45,
-                        slPercent = slPct.toDoubleOrNull() ?: 0.20
+                        tpPercent = activeTpSl?.first ?: (tpPct.toDoubleOrNull() ?: 0.45),
+                        slPercent = activeTpSl?.second ?: (slPct.toDoubleOrNull() ?: 0.20)
                     )
                     val verdict = AppGraph.riskGuard.evaluate(intent)
                     if (!verdict.allowed) {
                         logs.add(0, "[RISK BLOCKED] " + verdict.reasons.joinToString(" "))
+                        activeStrategyId = null
+                        activeTpSl = null
                         isAutoRunning = false
                     } else {
                         val exec = ExecutionRepository.placeOrder(intent)
                         if (!exec.accepted) {
                             logs.add(0, "[ORDER REJECTED] ${exec.message}")
+                            activeStrategyId = null
+                            activeTpSl = null
                         } else {
                             logs.add(0, "[ORDER ${exec.mode.uppercase()}] ${exec.message}")
                         val opened = AutonomousTradeEngine.openScalpPosition(tradeState, picked, side)
@@ -147,6 +173,7 @@ fun TradeScreen(
                             "[AUTO OPEN] ${opened.botName} picked ${opened.symbol} (${opened.broker}) $side with $${String.format("%.2f", opened.allocatedCapitalUsd)}"
                         )
                         }
+                    }
                     }
                 } else {
                     logs.add(0, "[SCAN] No favorable pair met all filters; re-scanning...")
@@ -163,8 +190,8 @@ fun TradeScreen(
                 val nextPrice = live ?: (pos.entryPrice * (1.0 + deltaPct / 100.0))
                 val pnlUsd = pos.allocatedCapitalUsd * (deltaPct / 100.0) * leverage
 
-                val hitTp = deltaPct >= (tpPct.toDoubleOrNull() ?: 0.45)
-                val hitSl = deltaPct <= -(slPct.toDoubleOrNull() ?: 0.20)
+                val hitTp = deltaPct >= (activeTpSl?.first ?: (tpPct.toDoubleOrNull() ?: 0.45))
+                val hitSl = deltaPct <= -(activeTpSl?.second ?: (slPct.toDoubleOrNull() ?: 0.20))
 
                 if (hitTp || hitSl) {
                     val reason = if (hitTp) "TP HIT" else "CAPITAL GUARD SL"
@@ -173,6 +200,9 @@ fun TradeScreen(
                         "[CLOSED • $reason] ${pos.symbol} ${pos.side} | PnL: ${String.format("%+.4f", pnlUsd)} USDT"
                     )
                     AppGraph.riskGuard.recordRealized(pnlUsd)
+                    activeStrategyId?.let { AppGraph.strategyBook.recordOutcome(it, deltaPct) }
+                    activeStrategyId = null
+                    activeTpSl = null
                     activePosition = null
                 } else {
                     activePosition = pos.copy(

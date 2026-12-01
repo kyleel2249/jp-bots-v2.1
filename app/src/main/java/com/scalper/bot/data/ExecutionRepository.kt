@@ -32,4 +32,19 @@ object ExecutionRepository {
             OrderResult(false, "none", "Network error: ${e.message ?: "unreachable"}", null)
         }
     }
+
+    @Volatile private var cachedMode: Pair<String, Long>? = null
+
+    /** "paper" or "live" as reported by the backend; null when unconfigured/unreachable. Cached for 60 s. */
+    suspend fun backendMode(): String? {
+        if (!BackendConfig.isConfigured) return null
+        val now = System.currentTimeMillis()
+        cachedMode?.let { if (now - it.second < 60_000) return it.first }
+        return try {
+            val r = ApiClient.get("/api/health")
+            if (r.code != 200) null else JSONObject(r.body).optString("tradingMode").takeIf { it.isNotEmpty() }?.also { cachedMode = it to now }
+        } catch (e: Exception) {
+            null
+        }
+    }
 }

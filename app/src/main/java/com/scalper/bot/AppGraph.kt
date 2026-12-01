@@ -1,6 +1,7 @@
 package com.scalper.bot
 
 import android.content.Context
+import com.scalper.bot.agents.StrategyBook
 import com.scalper.bot.data.AuthRepository
 import com.scalper.bot.data.SecureStore
 import com.scalper.bot.risk.RiskGuard
@@ -10,6 +11,7 @@ object AppGraph {
     @Volatile var secureStore: SecureStore? = null
         private set
     val riskGuard: RiskGuard = RiskGuard()
+    val strategyBook: StrategyBook = StrategyBook()
 
     fun init(context: Context) {
         AuthRepository.init(context)
