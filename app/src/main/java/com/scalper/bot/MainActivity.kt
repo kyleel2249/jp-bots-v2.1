@@ -22,6 +22,7 @@ import com.scalper.bot.ui.theme.*
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        AppGraph.init(applicationContext)
         setContent {
             ScalperBotTheme {
                 MainAppScaffold()

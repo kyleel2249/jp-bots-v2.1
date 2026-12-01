@@ -21,6 +21,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.scalper.bot.AppGraph
 import com.scalper.bot.ui.theme.*
 
 private data class AssetHolding(
@@ -534,7 +535,16 @@ fun AssetsScreen(
                 }
 
                 Button(
-                    onClick = { savedNotice = "$selectedVenue credentials saved locally." },
+                    onClick = {
+                        val store = AppGraph.secureStore
+                        val ok = store?.save(selectedVenue, keyText, secretText, extraText) ?: false
+                        savedNotice = when {
+                            ok -> "$selectedVenue credentials encrypted and saved on this device (${store?.maskedKey(selectedVenue)})."
+                            store == null || !store.isAvailable -> "Secure storage is unavailable on this device; nothing was saved."
+                            else -> "Enter both the key and the secret to save."
+                        }
+                        if (ok) { keyText = ""; secretText = ""; extraText = "" }
+                    },
                     colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = BgBlack),
                     shape = RoundedCornerShape(10.dp),
                     modifier = Modifier.fillMaxWidth().height(42.dp)

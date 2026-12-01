@@ -25,3 +25,17 @@ This archive contains the complete, compilable Android Studio project files deve
 1. Open this folder in **Android Studio** (or place the files into a new **Empty Activity (Jetpack Compose)** project with package `com.scalper.bot`).
 2. Sync Gradle dependencies.
 3. Click **Build > Build Bundle(s) / APK(s) > Build APK(s)** to generate the installable APK.
+
+
+## Status (v1.1.0) — what is verified and what is not
+**Added in 1.1.0:** Gradle project files + wrapper, launcher icon, Cloudflare Pages Functions backend (`backend/`), Firebase rules (`firebase/`), encrypted venue key vault, server-side-revalidated risk guard, live-price hookup (when a backend URL is set), CI (`.github/workflows/ci.yml`), `docs/DEPLOYMENT.md`, `.env.example`.
+
+| Area | Status |
+|---|---|
+| Backend unit tests (`cd backend && npm test`) | Run locally: 20 passed |
+| Android compile, unit tests, APK build | Run by GitHub Actions on push; see the Actions tab for the real result |
+| Firestore rules | Written, **not tested** (no emulator run yet) |
+| Live market data from Bybit/Bitget | Implemented, **not tested against live endpoints** |
+| Live order placement (Bybit only) | Implemented, signature unit-tested; **not tested against an exchange**; off by default (paper mode) |
+| Bitget/MT5 live execution | **Not implemented** |
+| Trade screen without a backend URL | Still simulated (random price walk), now clearly labelled in logs |

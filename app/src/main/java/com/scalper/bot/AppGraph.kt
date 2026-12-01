@@ -1,0 +1,18 @@
+package com.scalper.bot
+
+import android.content.Context
+import com.scalper.bot.data.AuthRepository
+import com.scalper.bot.data.SecureStore
+import com.scalper.bot.risk.RiskGuard
+
+/** Tiny service locator so existing Compose screens can reach shared services without a DI framework. */
+object AppGraph {
+    @Volatile var secureStore: SecureStore? = null
+        private set
+    val riskGuard: RiskGuard = RiskGuard()
+
+    fun init(context: Context) {
+        AuthRepository.init(context)
+        if (secureStore == null) secureStore = SecureStore(context)
+    }
+}

@@ -1,0 +1,23 @@
+# Gradle / Android
+.gradle/
+build/
+local.properties
+*.apk
+*.aab
+*.keystore
+*.jks
+captures/
+.idea/
+*.iml
+# Firebase client config contains project identifiers; supply per environment
+app/google-services.json
+# Secrets
+.env
+.env.*
+!.env.example
+.dev.vars
+!.dev.vars.example
+# Node / Cloudflare
+node_modules/
+.wrangler/
+backend/dist/

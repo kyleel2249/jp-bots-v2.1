@@ -18,7 +18,11 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.scalper.bot.AppGraph
+import com.scalper.bot.data.ExecutionRepository
+import com.scalper.bot.data.MarketRepository
 import com.scalper.bot.engine.*
+import com.scalper.bot.risk.OrderIntent
 import com.scalper.bot.ui.theme.*
 import kotlinx.coroutines.delay
 import java.time.LocalDate
@@ -117,19 +121,46 @@ fun TradeScreen(
                         currentlySelectedBroker = picked.broker
                     )
 
-                    val opened = AutonomousTradeEngine.openScalpPosition(tradeState, picked, side)
-                    activePosition = opened
-                    logs.add(
-                        0,
-                        "[AUTO OPEN] ${opened.botName} picked ${opened.symbol} (${opened.broker}) $side with $${String.format("%.2f", opened.allocatedCapitalUsd)}"
+                    val intent = OrderIntent(
+                        symbol = picked.symbol,
+                        broker = picked.broker,
+                        side = side,
+                        capitalUsd = selectedCapital,
+                        leverage = leverage,
+                        tpPercent = tpPct.toDoubleOrNull() ?: 0.45,
+                        slPercent = slPct.toDoubleOrNull() ?: 0.20
                     )
+                    val verdict = AppGraph.riskGuard.evaluate(intent)
+                    if (!verdict.allowed) {
+                        logs.add(0, "[RISK BLOCKED] " + verdict.reasons.joinToString(" "))
+                        isAutoRunning = false
+                    } else {
+                        val exec = ExecutionRepository.placeOrder(intent)
+                        if (!exec.accepted) {
+                            logs.add(0, "[ORDER REJECTED] ${exec.message}")
+                        } else {
+                            logs.add(0, "[ORDER ${exec.mode.uppercase()}] ${exec.message}")
+                        val opened = AutonomousTradeEngine.openScalpPosition(tradeState, picked, side)
+                        activePosition = opened
+                        logs.add(
+                            0,
+                            "[AUTO OPEN] ${opened.botName} picked ${opened.symbol} (${opened.broker}) $side with $${String.format("%.2f", opened.allocatedCapitalUsd)}"
+                        )
+                        }
+                    }
                 } else {
                     logs.add(0, "[SCAN] No favorable pair met all filters; re-scanning...")
                 }
             } else {
                 val pos = activePosition!!
-                val deltaPct = Random.nextDouble(-0.18, 0.55)
-                val nextPrice = pos.entryPrice * (1.0 + deltaPct / 100.0)
+                val live = MarketRepository.lastPrice(pos.symbol, pos.broker)
+                val deltaPct = if (live != null && pos.entryPrice > 0.0) {
+                    val raw = (live / pos.entryPrice - 1.0) * 100.0
+                    if (pos.side == "SHORT") -raw else raw
+                } else {
+                    Random.nextDouble(-0.18, 0.55) // simulation fallback when no live price is available
+                }
+                val nextPrice = live ?: (pos.entryPrice * (1.0 + deltaPct / 100.0))
                 val pnlUsd = pos.allocatedCapitalUsd * (deltaPct / 100.0) * leverage
 
                 val hitTp = deltaPct >= (tpPct.toDoubleOrNull() ?: 0.45)
@@ -141,6 +172,7 @@ fun TradeScreen(
                         0,
                         "[CLOSED • $reason] ${pos.symbol} ${pos.side} | PnL: ${String.format("%+.4f", pnlUsd)} USDT"
                     )
+                    AppGraph.riskGuard.recordRealized(pnlUsd)
                     activePosition = null
                 } else {
                     activePosition = pos.copy(
